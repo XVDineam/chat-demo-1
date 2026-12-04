@@ -96,7 +96,11 @@ export const useChatStore = create<ChatState>(() => ({
 const { getState: get, setState: set } = useChatStore
 
 const sortSessions = (sessions: SessionSummary[]) =>
-  [...sessions].sort((a, b) => b.updatedAt - a.updatedAt)
+  [...sessions].sort((a, b) => {
+    if (a.pinned && !b.pinned) return -1
+    if (!a.pinned && b.pinned) return 1
+    return b.updatedAt - a.updatedAt
+  })
 
 const getSession = (id: string) => {
   const cache = get().sessionCache
@@ -483,6 +487,33 @@ export const renameSession = (id: string, title: string) => {
   }
 }
 
+/**  * 新增置顶功能  */
+export const toggleSessionPinned = async (id: string, pinned: boolean) => {
+  if (get().importingHistory || deletingSessions.has(id)) {
+    return
+  }
+  // 如果已经加载在缓存中
+  if (getSession(id)) {
+    updateSession(id, (session) => ({ ...session, pinned }))
+    persist(id)
+  } else {
+    // 如果没有加载，去数据库中读取并更新
+    try {
+      const session = await db.loadSession(id)
+      if (session) {
+        session.pinned = pinned
+        await db.saveSession(session)
+        set((state) => ({
+          sessions: sortSessions(
+            state.sessions.map((s) => (s.id === id ? { ...s, pinned } : s))
+          ),
+        }))
+      }
+    } catch (error) {
+      db.reportStorageError('toggle pin session')(error)
+    }
+  }
+}
 /**
  * 删除会话；本地原件仅在没有其他会话引用时清理。远端文件不删：导入、编辑、重新生成都会复用同一个附件，
  * 同一服务端文件可能被多个会话引用，不维护引用计数。

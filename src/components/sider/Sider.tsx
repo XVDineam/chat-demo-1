@@ -14,25 +14,35 @@ import { openSettings } from '../settings/settingsDialogState.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
 import styles from './Sider.module.css'
-// 👇 引入刚刚新建的搜索弹窗组件（请确保上一步已经创建了 SearchModal.tsx）
 import { SearchModal } from './SearchModal.js'
 
-/** 展开的侧边栏：名称与收起按钮、开启新对话、按时间分组的会话列表、底部设置；移动端放在抽屉里，收起按钮关闭抽屉 */
 export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const t = useTranslate()
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
   
   const [now, setNow] = useState(Date.now)
-  const groups = useMemo(() => groupSessions(sessions, now, t), [sessions, now, t])
+  
+  // 👈 修改分组逻辑：把置顶的提出来单独成组
+  const groups = useMemo(() => {
+    const pinnedSessions = sessions.filter(s => s.pinned)
+    const unpinnedSessions = sessions.filter(s => !s.pinned)
+    
+    // 如果有置顶的，就创建一个置顶组放在最前面
+    const pinnedGroup = pinnedSessions.length > 0 ? [{
+      key: 'pinned',
+      label: '置顶',
+      sessions: pinnedSessions
+    }] : []
+    
+    // 剩下的正常按时间分组
+    return [...pinnedGroup, ...groupSessions(unpinnedSessions, now, t)]
+  }, [sessions, now, t])
   
   const [deleting, setDeleting] = useState<SessionSummary | null>(null)
   const [deletePending, setDeletePending] = useState(false)
-  
-  // 控制全屏搜索弹窗的开关状态
   const [isSearchOpen, setIsSearchOpen] = useState(false)
 
-  // 监听 Ctrl+K 或 Cmd+K 快捷键打开搜索
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -95,7 +105,6 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         {t('newChat')}
       </button>
 
-      {/* 👇 搜索框入口（点击打开弹窗） */}
       <div
         onClick={() => setIsSearchOpen(true)}
         style={{
@@ -146,7 +155,6 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         </button>
       </div>
 
-      {/* 👇 挂载全屏搜索弹窗 */}
       <SearchModal isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
 
       {deleting ? (
@@ -190,7 +198,6 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   )
 }
 
-/** 移动端抽屉：浮在页面上方，点空白区域关闭。 */
 export const MobileSider = () => {
   const open = useMobileSider((state) => state.open)
   if (!open) {

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react'
+import React, { useEffect, useState, useRef, useMemo } from 'react'
 import type { Message, Session } from '../services/chat/types.js'
 
 interface ChatNavigationProps {
@@ -8,10 +8,13 @@ interface ChatNavigationProps {
 
 export const ChatNavigation = ({ session, visibleMessages }: ChatNavigationProps) => {
   const [activeId, setActiveId] = useState<string | null>(null)
-  const [isHovered, setIsHovered] = useState(false) // 👈 控制悬停展开状态
+  const [isHovered, setIsHovered] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const userMessages = visibleMessages.filter((m) => m.role === 'user')
+  // 👈 修复 2：用 useMemo 缓存过滤结果，防止每次渲染都触发 Observer 重建导致高亮失效
+  const userMessages = useMemo(() => {
+    return visibleMessages.filter((m) => m.role === 'user')
+  }, [visibleMessages])
 
   // 1. 监听滚动，高亮当前阅读位置
   useEffect(() => {
@@ -35,7 +38,7 @@ export const ChatNavigation = ({ session, visibleMessages }: ChatNavigationProps
     return () => observer.disconnect()
   }, [userMessages])
 
-  // 2. 当高亮项变化时，让导航列表内部自动滚动
+  // 2. 自动滚动
   useEffect(() => {
     if (!activeId || !containerRef.current) return
     const container = containerRef.current
@@ -51,7 +54,7 @@ export const ChatNavigation = ({ session, visibleMessages }: ChatNavigationProps
     }
   }, [activeId])
 
-  // 3. 点击跳转并闪烁
+  // 3. 点击跳转
   const handleJump = (id: string) => {
     const el = document.getElementById(`msg-${id}`)
     if (el) {
@@ -64,7 +67,6 @@ export const ChatNavigation = ({ session, visibleMessages }: ChatNavigationProps
     }
   }
 
-  // 4. 查找修改版本
   const getAlternatives = (msgId: string) => {
     const target = session.messages.find(m => m.id === msgId)
     if (!target) return []
@@ -80,7 +82,7 @@ export const ChatNavigation = ({ session, visibleMessages }: ChatNavigationProps
       onMouseLeave={() => setIsHovered(false)}
       style={{
         position: 'fixed',
-        right: isHovered ? '24px' : '12px', // 展开时稍微向左移动
+        right: isHovered ? '24px' : '12px',
         top: '50%',
         transform: 'translateY(-50%)',
         display: 'flex',
@@ -89,17 +91,17 @@ export const ChatNavigation = ({ session, visibleMessages }: ChatNavigationProps
         zIndex: 100,
         padding: isHovered ? '12px 8px' : '12px 6px',
         borderRadius: '16px',
-        // 收起时背景透明，展开时白底毛玻璃
-        backgroundColor: isHovered ? 'rgba(255, 255, 255, 0.95)' : 'rgba(255, 255, 255, 0)',
+        backgroundColor: isHovered ? 'rgba(255, 255, 255, 0.95)' : 'transparent',
         backdropFilter: isHovered ? 'blur(16px)' : 'none',
         boxShadow: isHovered ? '0 4px 20px rgba(0,0,0,0.08)' : 'none',
         border: isHovered ? '1px solid rgba(0,0,0,0.05)' : '1px solid transparent',
-        // 核心：宽度从细条展开为 240px
         width: isHovered ? '240px' : '20px',
         transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-        overflow: 'hidden',
         maxHeight: '60vh',
-        overflowY: 'auto',
+        
+        // 👈 修复 1：精准控制 Overflow，解决外观变形和横向滚动条问题
+        overflowX: 'hidden',
+        overflowY: isHovered ? 'auto' : 'hidden',
         scrollbarWidth: 'thin'
       }}
     >
@@ -117,7 +119,7 @@ export const ChatNavigation = ({ session, visibleMessages }: ChatNavigationProps
             style={{
               display: 'flex',
               alignItems: 'center',
-              justifyContent: isHovered ? 'space-between' : 'flex-end', // 不展开时，仅让短横条靠右
+              justifyContent: isHovered ? 'space-between' : 'flex-end',
               padding: isHovered ? '8px 10px' : '6px 2px',
               cursor: 'pointer',
               borderRadius: '8px',
@@ -127,14 +129,13 @@ export const ChatNavigation = ({ session, visibleMessages }: ChatNavigationProps
               width: '100%',
             }}
           >
-            {/* 左侧：文字和版本号（仅在悬停展开时显示） */}
             <div style={{ 
               display: 'flex', 
               alignItems: 'center', 
               gap: '6px', 
               flex: 1, 
               overflow: 'hidden',
-              opacity: isHovered ? 1 : 0, // 平滑淡入淡出
+              opacity: isHovered ? 1 : 0,
               transition: 'opacity 0.2s',
               pointerEvents: isHovered ? 'auto' : 'none'
             }}>
@@ -152,7 +153,7 @@ export const ChatNavigation = ({ session, visibleMessages }: ChatNavigationProps
               )}
               <span style={{ 
                 fontSize: '13px', 
-                color: isActive ? '#1677ff' : '#666', // 激活时文字变蓝
+                color: isActive ? '#1677ff' : '#666',
                 whiteSpace: 'nowrap', 
                 overflow: 'hidden', 
                 textOverflow: 'ellipsis',
@@ -162,13 +163,12 @@ export const ChatNavigation = ({ session, visibleMessages }: ChatNavigationProps
               </span>
             </div>
 
-            {/* 右侧：短横线指示器 */}
             <div
               style={{
-                width: isActive ? '16px' : '8px', // 👈 激活时小条加长
+                width: isActive ? '16px' : '8px',
                 height: '3px',
                 borderRadius: '2px',
-                backgroundColor: isActive ? '#1677ff' : '#d9d9d9', // 👈 激活时变蓝
+                backgroundColor: isActive ? '#1677ff' : '#d9d9d9', 
                 transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
                 flexShrink: 0
               }}

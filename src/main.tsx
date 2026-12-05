@@ -9,7 +9,7 @@ const link = document.createElement('link');
 link.rel = 'icon';
 link.type = 'image/png';
 // 使用你的 GitHub Pages 绝对完整路径
-link.href = '/chat-demo-1/my-icon.png'; 
+link.href = '/chat-demo-1/my-icon.png?v=2'; 
 document.head.appendChild(link);
 
 ensureKatex()

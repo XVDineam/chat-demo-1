@@ -21,10 +21,12 @@
       background-color: var(--dsw-specific-sidebar-nav-item-hover);
     }
 
+    /* 👇 鼠标悬停或激活时，让按钮显现并允许点击 */
     &:hover,
     &.active {
       .action {
-        display: flex;
+        opacity: 1;
+        pointer-events: auto;
       }
     }
   }
@@ -40,9 +42,12 @@
 }
 
 .action {
-  display: none;
+  display: flex; /* 👈 默认使用 flex，不再用 none 引起布局塌陷 */
   flex-shrink: 0;
   margin-left: 4px;
+  opacity: 0; /* 👈 默认透明隐藏 */
+  pointer-events: none; /* 👈 透明时防止误触 */
+  transition: opacity 0.15s ease-in-out; /* 👈 加一点平滑过渡 */
 }
 
 .renameInput {
@@ -59,9 +64,11 @@
   outline: none;
 }
 
+/* 👇 移动端或触屏设备，默认直接显示出来 */
 @media (hover: none) {
   .action {
-    display: flex;
+    opacity: 1;
+    pointer-events: auto;
   }
 }
 

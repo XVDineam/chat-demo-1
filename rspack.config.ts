@@ -79,6 +79,7 @@ export const createConfig = ({
       template: './src/index.html',
       scriptLoading: 'defer',
       meta: { 'application-version': version },
+      favicon: './src/my-icon.png',
     }),
     new rspack.DefinePlugin({ __API_ORIGIN__: JSON.stringify(apiOrigin) }),
     new rspack.CopyRspackPlugin({

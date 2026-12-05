@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react'
 import type { Message, Session } from '../services/chat/types.js'
-import { getVisibleMessages } from '../services/chat/branches.js'
 
 interface ChatNavigationProps {
   session: Session
@@ -9,13 +8,12 @@ interface ChatNavigationProps {
 
 export const ChatNavigation = ({ session, visibleMessages }: ChatNavigationProps) => {
   const [activeId, setActiveId] = useState<string | null>(null)
-  const [hoveredMsg, setHoveredMsg] = useState<Message | null>(null)
-  const hoverTimer = useRef<NodeJS.Timeout>()
+  const [isHovered, setIsHovered] = useState(false) // 👈 控制悬停展开状态
+  const containerRef = useRef<HTMLDivElement>(null)
 
-  // 获取当前视图中所有的用户提问
   const userMessages = visibleMessages.filter((m) => m.role === 'user')
 
-  // 监听滚动，高亮当前阅读位置
+  // 1. 监听滚动，高亮当前阅读位置
   useEffect(() => {
     const observer = new IntersectionObserver(
       (entries) => {
@@ -37,7 +35,23 @@ export const ChatNavigation = ({ session, visibleMessages }: ChatNavigationProps
     return () => observer.disconnect()
   }, [userMessages])
 
-  // 点击跳转并闪烁高亮
+  // 2. 当高亮项变化时，让导航列表内部自动滚动
+  useEffect(() => {
+    if (!activeId || !containerRef.current) return
+    const container = containerRef.current
+    const activeEl = container.querySelector(`[data-nav-id="${activeId}"]`) as HTMLElement
+    if (activeEl) {
+      const containerRect = container.getBoundingClientRect()
+      const activeRect = activeEl.getBoundingClientRect()
+      if (activeRect.top < containerRect.top) {
+        container.scrollTop -= (containerRect.top - activeRect.top)
+      } else if (activeRect.bottom > containerRect.bottom) {
+        container.scrollTop += (activeRect.bottom - containerRect.bottom)
+      }
+    }
+  }, [activeId])
+
+  // 3. 点击跳转并闪烁
   const handleJump = (id: string) => {
     const el = document.getElementById(`msg-${id}`)
     if (el) {
@@ -46,133 +60,119 @@ export const ChatNavigation = ({ session, visibleMessages }: ChatNavigationProps
       el.style.backgroundColor = 'rgba(22, 119, 255, 0.15)' 
       setTimeout(() => {
         el.style.backgroundColor = ''
-      }, 1500)
+      }, 1000)
     }
   }
 
-  // 获取当前消息的“所有修改版本” (通过查找相同 parentId 的兄弟节点)
+  // 4. 查找修改版本
   const getAlternatives = (msgId: string) => {
     const target = session.messages.find(m => m.id === msgId)
     if (!target) return []
-    return session.messages.filter(
-      m => m.role === 'user' && m.parentId === target.parentId
-    )
+    return session.messages.filter(m => m.role === 'user' && m.parentId === target.parentId)
   }
 
-  if (userMessages.length < 2) return null // 只有 1 个提问时不显示
+  if (userMessages.length < 2) return null
 
   return (
     <div
+      ref={containerRef}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       style={{
         position: 'fixed',
-        right: '24px',
+        right: isHovered ? '24px' : '12px', // 展开时稍微向左移动
         top: '50%',
         transform: 'translateY(-50%)',
         display: 'flex',
         flexDirection: 'column',
-        gap: '10px',
+        gap: '4px',
         zIndex: 100,
-        padding: '16px 12px',
-        borderRadius: '24px',
-        backgroundColor: 'rgba(255, 255, 255, 0.85)',
-        backdropFilter: 'blur(12px)',
-        boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
-        border: '1px solid rgba(0,0,0,0.05)',
+        padding: isHovered ? '12px 8px' : '12px 6px',
+        borderRadius: '16px',
+        // 收起时背景透明，展开时白底毛玻璃
+        backgroundColor: isHovered ? 'rgba(255, 255, 255, 0.95)' : 'rgba(255, 255, 255, 0)',
+        backdropFilter: isHovered ? 'blur(16px)' : 'none',
+        boxShadow: isHovered ? '0 4px 20px rgba(0,0,0,0.08)' : 'none',
+        border: isHovered ? '1px solid rgba(0,0,0,0.05)' : '1px solid transparent',
+        // 核心：宽度从细条展开为 240px
+        width: isHovered ? '240px' : '20px',
+        transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+        overflow: 'hidden',
+        maxHeight: '60vh',
+        overflowY: 'auto',
+        scrollbarWidth: 'thin'
       }}
     >
       {userMessages.map((msg) => {
         const alternatives = getAlternatives(msg.id)
         const hasAlternatives = alternatives.length > 1
+        const altIndex = hasAlternatives ? alternatives.findIndex(a => a.id === msg.id) + 1 : 0
         const isActive = activeId === msg.id
 
         return (
           <div
             key={msg.id}
-            style={{ position: 'relative', display: 'flex', alignItems: 'center', height: '12px' }}
-            onMouseEnter={() => {
-              clearTimeout(hoverTimer.current)
-              setHoveredMsg(msg)
-            }}
-            onMouseLeave={() => {
-              hoverTimer.current = setTimeout(() => setHoveredMsg(null), 150)
+            data-nav-id={msg.id}
+            onClick={() => handleJump(msg.id)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: isHovered ? 'space-between' : 'flex-end', // 不展开时，仅让短横条靠右
+              padding: isHovered ? '8px 10px' : '6px 2px',
+              cursor: 'pointer',
+              borderRadius: '8px',
+              backgroundColor: isActive && isHovered ? 'rgba(22, 119, 255, 0.05)' : 'transparent',
+              transition: 'all 0.2s',
+              gap: '8px',
+              width: '100%',
             }}
           >
-            {/* 白底黑字悬浮卡片 */}
-            {hoveredMsg?.id === msg.id && (
-              <div
-                style={{
-                  position: 'absolute',
-                  right: '30px',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  width: 'max-content',
-                  maxWidth: '300px',
-                  padding: '12px 16px',
-                  backgroundColor: '#ffffff',
-                  color: '#333333',
-                  fontSize: '13px',
-                  borderRadius: '8px',
-                  boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
-                  border: '1px solid #eaeaea',
-                  pointerEvents: 'none',
-                  zIndex: 101,
-                }}
-              >
-                {/* 版本标识 */}
-                {hasAlternatives ? (
-                  <div style={{ marginBottom: '8px', borderBottom: '1px solid #f0f0f0', paddingBottom: '8px' }}>
-                    <div style={{ color: '#1677ff', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>
-                      包含 {alternatives.length} 个版本：
-                    </div>
-                    {alternatives.map((alt, idx) => (
-                      <div key={alt.id} style={{ marginTop: '6px', color: alt.id === msg.id ? '#333' : '#888', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '260px' }}>
-                        <span style={{ color: '#aaa', marginRight: '4px' }}>版本 {idx + 1}:</span>
-                        {alt.content.slice(0, 20)}{alt.content.length > 20 ? '...' : ''}
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-
-                {/* 主内容 */}
-                <div style={{ lineHeight: '1.5', wordBreak: 'break-word', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                  {msg.content || '(无文本内容)'}
-                </div>
-
-                {/* 右侧小箭头 */}
-                <div style={{ 
-                  position: 'absolute', right: '-5px', top: '50%', transform: 'translateY(-50%) rotate(45deg)', 
-                  width: '8px', height: '8px', backgroundColor: '#ffffff', borderTop: '1px solid #eaeaea', borderRight: '1px solid #eaeaea' 
-                }} />
-              </div>
-            )}
-
-            {/* 导航点 UI */}
-            <div
-              onClick={() => handleJump(msg.id)}
-              style={{
-                position: 'relative',
-                width: isActive ? '18px' : '10px',
-                height: '6px',
-                borderRadius: '3px',
-                backgroundColor: isActive ? '#1677ff' : '#d9d9d9',
-                cursor: 'pointer',
-                transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'flex-end',
-              }}
-            >
+            {/* 左侧：文字和版本号（仅在悬停展开时显示） */}
+            <div style={{ 
+              display: 'flex', 
+              alignItems: 'center', 
+              gap: '6px', 
+              flex: 1, 
+              overflow: 'hidden',
+              opacity: isHovered ? 1 : 0, // 平滑淡入淡出
+              transition: 'opacity 0.2s',
+              pointerEvents: isHovered ? 'auto' : 'none'
+            }}>
               {hasAlternatives && (
-                <div style={{
-                  position: 'absolute',
-                  right: '-6px',
-                  width: '4px',
-                  height: '4px',
-                  borderRadius: '50%',
-                  backgroundColor: isActive ? '#1677ff' : '#bfbfbf',
-                }} />
+                <span style={{ 
+                  fontSize: '10px', 
+                  backgroundColor: '#f0f0f0', 
+                  color: '#888', 
+                  padding: '2px 6px', 
+                  borderRadius: '10px',
+                  flexShrink: 0
+                }}>
+                  {altIndex}/{alternatives.length}
+                </span>
               )}
+              <span style={{ 
+                fontSize: '13px', 
+                color: isActive ? '#1677ff' : '#666', // 激活时文字变蓝
+                whiteSpace: 'nowrap', 
+                overflow: 'hidden', 
+                textOverflow: 'ellipsis',
+                fontWeight: isActive ? 500 : 400
+              }}>
+                {msg.content || '(图片)'}
+              </span>
             </div>
+
+            {/* 右侧：短横线指示器 */}
+            <div
+              style={{
+                width: isActive ? '16px' : '8px', // 👈 激活时小条加长
+                height: '3px',
+                borderRadius: '2px',
+                backgroundColor: isActive ? '#1677ff' : '#d9d9d9', // 👈 激活时变蓝
+                transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                flexShrink: 0
+              }}
+            />
           </div>
         )
       })}

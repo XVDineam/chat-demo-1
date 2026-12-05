@@ -13,10 +13,6 @@ import { ScrollToBottomContext } from './scrollContext.js'
 import { UserMessage } from './UserMessage.js'
 import type { Message } from '../../services/chat/types.js'
 
-/**
- * 会话共用可重试的附件上传失败入口，覆盖当前提问与历史消息中的附件。
- * 点击后按失败的回答重新补传附件并请求。
- */
 const getUploadRetryId = (messages: Message[], streaming: boolean) => {
   const last = messages.at(-1)
   return !streaming &&
@@ -29,7 +25,6 @@ const getUploadRetryId = (messages: Message[], streaming: boolean) => {
 }
 import styles from './MessageList.module.css'
 
-/** 距底部小于该值时视为在底部，流式内容增长时跟随 */
 const STICKY_THRESHOLD = 40
 const EMPTY_VERSIONS: MessageVersions = { ids: [], index: -1 }
 
@@ -68,7 +63,6 @@ export const MessageList = ({
     }
   }, [])
 
-  // 内容、键盘和输入框高度变化时，继续遵循当前跟随状态。
   useLayoutEffect(() => {
     const content = contentRef.current
     const scroll = scrollRef.current
@@ -81,7 +75,6 @@ export const MessageList = ({
     return () => observer.disconnect()
   }, [isMobile, scrollToBottom])
 
-  // 切换版本后将选择器留在原位置，避免回答长短变化导致操作区跳出视口。
   useLayoutEffect(() => {
     const anchor = restoreScrollRef.current
     const scroll = scrollRef.current
@@ -114,7 +107,6 @@ export const MessageList = ({
     [session.id, streaming]
   )
 
-  // 跨移动端断点时切换滚动层，并保持输入框及当前阅读位置。
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) {
@@ -127,7 +119,6 @@ export const MessageList = ({
     }
     const onScroll = () => {
       const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_THRESHOLD
-      // 仅在用户向上滚动时停止跟随底部，布局或内容增高时保持跟随状态。
       if (nearBottom) {
         stickyRef.current = true
       } else if (el.scrollTop < scrollTopRef.current) {
@@ -146,9 +137,13 @@ export const MessageList = ({
       <div ref={isMobile ? undefined : scrollRef} className={styles.container}>
         <div ref={isMobile ? scrollRef : undefined} className={styles.scroll}>
           <div ref={contentRef} className={styles.column}>
-            {/* 👇 修改点：在这里使用了带有 display: 'contents' 的 div，既能加 ID 又不破坏样式 */}
             {messages.map((message, index) => (
-              <div key={message.id} id={`msg-${message.id}`} style={{ display: 'contents' }}>
+              // 👇 核心修复：去掉了 display: 'contents'，改用占满宽度的块级元素
+              <div 
+                key={message.id} 
+                id={`msg-${message.id}`} 
+                style={{ width: '100%', display: 'flex', flexDirection: 'column' }}
+              >
                 {message.role === 'user' ? (
                   <UserMessage
                     sessionId={session.id}

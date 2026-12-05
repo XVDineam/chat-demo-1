@@ -2,6 +2,10 @@ import clsx from 'clsx'
 import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import type { Session } from '../../services/chat/types.js'
+// 👇 新增引入导航组件和获取可见消息的方法
+import { ChatNavigation } from '../ChatNavigation.js'
+import { getVisibleMessages } from '../../services/chat/branches.js'
+
 import { ChatInput } from '../chatInput/ChatInput.js'
 import { MessageList } from '../messages/MessageList.js'
 import { MobileHeader } from './MobileHeader.js'
@@ -20,6 +24,10 @@ export const SessionView = ({
   const t = useTranslate()
   const isMobile = useIsMobile()
   const title = session.title || t('untitledChat')
+  
+  // 👇 获取当前可见的消息（处理了分支逻辑）
+  const visibleMessages = getVisibleMessages(session)
+
   return (
     <div className={styles.view}>
       {isMobile ? (
@@ -31,6 +39,7 @@ export const SessionView = ({
           </div>
         </div>
       )}
+      
       <MessageList
         session={session}
         streaming={streaming}
@@ -41,6 +50,9 @@ export const SessionView = ({
           </div>
         }
       />
+
+      {/* 👇 在最外层大盒子结束前，挂载导航组件 */}
+      <ChatNavigation session={session} visibleMessages={visibleMessages} />
     </div>
   )
 }

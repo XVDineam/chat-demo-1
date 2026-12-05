@@ -138,11 +138,11 @@ export const MessageList = ({
         <div ref={isMobile ? scrollRef : undefined} className={styles.scroll}>
           <div ref={contentRef} className={styles.column}>
             {messages.map((message, index) => (
-              // 👇 核心修复：去掉了 display: 'contents'，改用占满宽度的块级元素
+              // 👈 使用最普通的 block 占位，防止破坏原本的 flex 间距，并加上 scroll-margin-top
               <div 
                 key={message.id} 
                 id={`msg-${message.id}`} 
-                style={{ width: '100%', display: 'flex', flexDirection: 'column' }}
+                style={{ display: 'block', width: '100%', scrollMarginTop: '20px' }}
               >
                 {message.role === 'user' ? (
                   <UserMessage
